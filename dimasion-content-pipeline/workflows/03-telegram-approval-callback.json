@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## 1. CALLBACK TRIGGER & PARSING\nListens for Telegram `callback_query` events triggered when a reviewer clicks **Approve** or **Reject / Revisi** on a preview card.\n\nParses `approve:<file_id>` or `reject:<file_id>` and guards against unrelated callbacks.",
+        "content": "## 1. PEMICU CALLBACK & PARSING\nMenangkap event `callback_query` dari Telegram saat reviewer menekan tombol **Approve** atau **Reject / Revisi**.\n\nMembaca format `approve:<file_id>` atau `reject:<file_id>` dan mengabaikan callback yang tidak sesuai.",
         "height": 340,
         "width": 720,
         "color": 4
@@ -19,7 +19,7 @@
     },
     {
       "parameters": {
-        "content": "## 2. UPDATE STATUS IN GOOGLE SHEETS\nMatches the target row in `Content_Log` by `file_id` and updates `status` (`APPROVED` or `NEEDS_REVISION`), `reviewed_at`, and `reviewed_by`.",
+        "content": "## 2. UPDATE STATUS DI GOOGLE SHEETS\nMencari baris di `Content_Log` berdasarkan `file_id`, lalu mengubah `status` menjadi `APPROVED` atau `NEEDS_REVISION` beserta `reviewed_at` dan `reviewed_by`.",
         "height": 340,
         "width": 320,
         "color": 7
@@ -35,7 +35,7 @@
     },
     {
       "parameters": {
-        "content": "## 3. TELEGRAM CONFIRMATION\n1. Answers the Telegram callback query immediately to dismiss the button loading spinner.\n2. Replies to the original preview message with a clear audit confirmation.",
+        "content": "## 3. KONFIRMASI KE TELEGRAM\n1. Menjawab callback query langsung supaya ikon loading di tombol hilang.\n2. Membalas pesan preview dengan konfirmasi status terbaru.",
         "height": 340,
         "width": 540,
         "color": 2

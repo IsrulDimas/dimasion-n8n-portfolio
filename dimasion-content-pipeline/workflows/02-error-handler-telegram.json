@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## CENTRALIZED ERROR HANDLER\nAttach this workflow inside **Workflow Settings -> Error Workflow** on Workflow 01 and Workflow 03.\n\nCaptures workflow name, failed node, execution ID/link, timestamp (UTC + WIB), and sanitized error message, then dispatches a structured incident alert to Telegram.",
+        "content": "## PENANGAN ERROR TERPUSAT\nPasang workflow ini di **Settings -> Error Workflow** pada Workflow 01 dan Workflow 03.\n\nMenangkap nama workflow, node yang gagal, execution ID/link, waktu kejadian (UTC + WIB), dan pesan error, lalu mengirim alert rapi ke Telegram.",
         "height": 340,
         "width": 840,
         "color": 3

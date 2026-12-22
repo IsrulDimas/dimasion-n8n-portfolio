@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## 1. INPUT & FILE FILTER\nMonitors the Google Drive **Ready-to-Publish** folder for newly uploaded `.mp4` or `.txt` files.\n\nUnsupported file types are safely routed to a No-Op exit to avoid unnecessary API usage.",
+        "content": "## 1. INPUT & FILTER FILE\nMemantau folder Google Drive **Ready-to-Publish** untuk file `.mp4` atau `.txt` yang baru masuk.\n\nFile dengan format lain otomatis dihentikan di jalur No-Op supaya tidak memboroskan kuota API.",
         "height": 340,
         "width": 660,
         "color": 4
@@ -19,7 +19,7 @@
     },
     {
       "parameters": {
-        "content": "## 2. DEDUPLICATION (IDEMPOTENCY)\nChecks Google Sheets (`Content_Log`) by `file_id` before calling the LLM.\n\n- **Found**: Stops cleanly via No-Op (prevents duplicate rows & token burn).\n- **Not Found**: Proceeds (`alwaysOutputData: true` guarantees execution continues on empty lookup).",
+        "content": "## 2. DEDUPLIKASI (IDEMPOTENCY)\nMengecek Google Sheets (`Content_Log`) berdasarkan `file_id` sebelum memanggil AI.\n\n- **Sudah ada**: Hentikan alur via No-Op (cegah baris dobel & hemat token).\n- **Belum ada**: Lanjut proses (`alwaysOutputData: true` memastikan alur tetap jalan walau data kosong).",
         "height": 340,
         "width": 560,
         "color": 6
@@ -35,7 +35,7 @@
     },
     {
       "parameters": {
-        "content": "## 3. TRANSCRIPT EXTRACTION & AI GENERATION\nReads `.txt` transcript directly from Google Drive (or falls back to Drive file description/context for `.mp4` assets) and invokes **Gemini API** with strict `responseMimeType: application/json` + `responseSchema`.\n\nGenerates platform-tailored metadata for **YouTube Shorts**, **TikTok**, and **Facebook Pro**.",
+        "content": "## 3. EKSTRAKSI TRANSKRIP & GENERATE AI\nMembaca isi naskah `.txt` langsung dari Google Drive (atau memakai deskripsi/judul file sebagai cadangan untuk `.mp4`), lalu memanggil **Gemini API** dengan format wajib `application/json`.\n\nMenghasilkan metadata siap pakai untuk **YouTube Shorts**, **TikTok**, dan **Facebook Pro**.",
         "height": 480,
         "width": 980,
         "color": 5
@@ -51,7 +51,7 @@
     },
     {
       "parameters": {
-        "content": "## 4. VALIDATION & GUARDRAILS\nJavaScript Code node enforces schema completeness and hard platform limits:\n- `youtube_shorts.title` <= 70 chars\n- `fb_pro.caption` <= 700 chars (safe word-boundary trim + warning flag)\n- Comment-trigger CTA check & HTML-safe Telegram preview formatting",
+        "content": "## 4. VALIDASI & PENJAGAAN KUALITAS\nCode node JavaScript memastikan kelengkapan JSON dan batas karakter tiap platform:\n- `youtube_shorts.title` <= 70 karakter\n- `fb_pro.caption` <= 700 karakter (potong aman per kata + flag warning)\n- Cek pemicu komentar & escape HTML agar aman dikirim ke Telegram",
         "height": 340,
         "width": 320,
         "color": 3
@@ -67,7 +67,7 @@
     },
     {
       "parameters": {
-        "content": "## 5. INITIAL LOGGING\nAppends validated metadata into Google Sheets with initial status `PENDING_REVIEW` and full audit metadata.",
+        "content": "## 5. LOGGING AWAL\nMenyimpan hasil metadata yang sudah divalidasi ke Google Sheets dengan status awal `PENDING_REVIEW` beserta waktu pembuatan.",
         "height": 340,
         "width": 320,
         "color": 7
@@ -83,7 +83,7 @@
     },
     {
       "parameters": {
-        "content": "## 6. HUMAN-IN-THE-LOOP APPROVAL\nDispatches a clean HTML preview card to Telegram with Inline Keyboard buttons (`Approve` / `Reject/Revisi`).\n\nCallback payloads carry `file_id` and are handled by **Workflow 03**.",
+        "content": "## 6. APPROVAL MANUSIA (TELEGRAM)\nMengirim pesan preview rapi ke Telegram lengkap dengan tombol Inline Keyboard (`Approve` / `Reject / Revisi`).\n\nKlik tombol membawa `file_id` dan diproses oleh **Workflow 03**.",
         "height": 340,
         "width": 340,
         "color": 2
