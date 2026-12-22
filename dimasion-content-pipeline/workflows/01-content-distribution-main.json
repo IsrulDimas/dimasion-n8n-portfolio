@@ -1,0 +1,758 @@
+{
+  "name": "01 - Content Distribution & Metadata Pipeline (Main)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1. INPUT & FILE FILTER\nMonitors the Google Drive **Ready-to-Publish** folder for newly uploaded `.mp4` or `.txt` files.\n\nUnsupported file types are safely routed to a No-Op exit to avoid unnecessary API usage.",
+        "height": 340,
+        "width": 660,
+        "color": 4
+      },
+      "id": "a1000001-0001-4000-8000-000000000001",
+      "name": "Sticky Note - Input",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -1240,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. DEDUPLICATION (IDEMPOTENCY)\nChecks Google Sheets (`Content_Log`) by `file_id` before calling the LLM.\n\n- **Found**: Stops cleanly via No-Op (prevents duplicate rows & token burn).\n- **Not Found**: Proceeds (`alwaysOutputData: true` guarantees execution continues on empty lookup).",
+        "height": 340,
+        "width": 560,
+        "color": 6
+      },
+      "id": "a1000001-0001-4000-8000-000000000002",
+      "name": "Sticky Note - Deduplication",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -540,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. TRANSCRIPT EXTRACTION & AI GENERATION\nReads `.txt` transcript directly from Google Drive (or falls back to Drive file description/context for `.mp4` assets) and invokes **Gemini API** with strict `responseMimeType: application/json` + `responseSchema`.\n\nGenerates platform-tailored metadata for **YouTube Shorts**, **TikTok**, and **Facebook Pro**.",
+        "height": 480,
+        "width": 980,
+        "color": 5
+      },
+      "id": "a1000001-0001-4000-8000-000000000003",
+      "name": "Sticky Note - AI Generation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        60,
+        -190
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. VALIDATION & GUARDRAILS\nJavaScript Code node enforces schema completeness and hard platform limits:\n- `youtube_shorts.title` <= 70 chars\n- `fb_pro.caption` <= 700 chars (safe word-boundary trim + warning flag)\n- Comment-trigger CTA check & HTML-safe Telegram preview formatting",
+        "height": 340,
+        "width": 320,
+        "color": 3
+      },
+      "id": "a1000001-0001-4000-8000-000000000004",
+      "name": "Sticky Note - Validation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1080,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 5. INITIAL LOGGING\nAppends validated metadata into Google Sheets with initial status `PENDING_REVIEW` and full audit metadata.",
+        "height": 340,
+        "width": 320,
+        "color": 7
+      },
+      "id": "a1000001-0001-4000-8000-000000000005",
+      "name": "Sticky Note - Logging",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 6. HUMAN-IN-THE-LOOP APPROVAL\nDispatches a clean HTML preview card to Telegram with Inline Keyboard buttons (`Approve` / `Reject/Revisi`).\n\nCallback payloads carry `file_id` and are handled by **Workflow 03**.",
+        "height": 340,
+        "width": 340,
+        "color": 2
+      },
+      "id": "a1000001-0001-4000-8000-000000000006",
+      "name": "Sticky Note - Approval",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1800,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_DRIVE_READY_FOLDER_ID }}",
+          "mode": "id"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "id": "b1000001-0001-4000-8000-000000000001",
+      "name": "Google Drive Trigger",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        -1180,
+        20
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "REPLACE_WITH_GOOGLE_DRIVE_CREDENTIAL_ID",
+          "name": "Google Drive OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-valid-extension",
+              "leftValue": "={{ $json.name }}",
+              "rightValue": "\\.(mp4|txt)$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b1000001-0001-4000-8000-000000000002",
+      "name": "Filter .mp4 or .txt",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -960,
+        20
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b1000001-0001-4000-8000-000000000003",
+      "name": "Ignore Unsupported File (No-Op)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        -740,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEETS_SHEET_NAME || 'Content_Log' }}",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "file_id",
+              "lookupValue": "={{ $('Google Drive Trigger').item.json.id }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "id": "b1000001-0001-4000-8000-000000000004",
+      "name": "Lookup Existing File in Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -480,
+        0
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-duplicate-id",
+              "leftValue": "={{ $json.file_id || '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "cond-duplicate-name",
+              "leftValue": "={{ $json.file_name || '' }}",
+              "rightValue": "={{ $('Google Drive Trigger').item.json.name }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "id": "b1000001-0001-4000-8000-000000000005",
+      "name": "Is Already Processed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -260,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b1000001-0001-4000-8000-000000000006",
+      "name": "Skip Duplicate (No-Op)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        -120,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-is-txt",
+              "leftValue": "={{ $('Google Drive Trigger').item.json.name }}",
+              "rightValue": "\\.txt$",
+              "operator": {
+                "type": "string",
+                "operation": "regex"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b1000001-0001-4000-8000-000000000007",
+      "name": "Is Transcript (.txt)?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        100,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $('Google Drive Trigger').item.json.id }}",
+          "mode": "id"
+        },
+        "options": {
+          "binaryPropertyName": "data"
+        }
+      },
+      "id": "b1000001-0001-4000-8000-000000000008",
+      "name": "Download Transcript (.txt)",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        320,
+        -60
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "REPLACE_WITH_GOOGLE_DRIVE_CREDENTIAL_ID",
+          "name": "Google Drive OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "data",
+        "destinationKey": "transcript_text",
+        "options": {}
+      },
+      "id": "b1000001-0001-4000-8000-000000000009",
+      "name": "Extract Text from File",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        520,
+        -60
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "assign-mp4-fallback",
+              "name": "transcript_text",
+              "value": "={{ $('Google Drive Trigger').item.json.description || ('Konten video pendek berjudul: ' + $('Google Drive Trigger').item.json.name.replace(/\\.mp4$/i, '').replace(/[_-]+/g, ' ')) }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b1000001-0001-4000-8000-000000000010",
+      "name": "Prepare MP4 Context Fallback",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        420,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "norm-file-id",
+              "name": "file_id",
+              "value": "={{ $('Google Drive Trigger').item.json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "norm-file-name",
+              "name": "file_name",
+              "value": "={{ $('Google Drive Trigger').item.json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "norm-mime-type",
+              "name": "mime_type",
+              "value": "={{ $('Google Drive Trigger').item.json.mimeType || 'unknown' }}",
+              "type": "string"
+            },
+            {
+              "id": "norm-drive-url",
+              "name": "drive_url",
+              "value": "={{ $('Google Drive Trigger').item.json.webViewLink || ('https://drive.google.com/file/d/' + $('Google Drive Trigger').item.json.id + '/view') }}",
+              "type": "string"
+            },
+            {
+              "id": "norm-transcript",
+              "name": "transcript_text",
+              "value": "={{ ($json.transcript_text || '').trim() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b1000001-0001-4000-8000-000000000011",
+      "name": "Normalize Input Payload",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        700,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $env.GEMINI_MODEL || 'gemini-2.5-flash' }}:generateContent",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "={{ $env.GEMINI_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ systemInstruction: { parts: [{ text: 'Kamu adalah Senior Social Media Strategist & SEO Copywriter berbahasa Indonesia. Tugasmu mengubah naskah/transkrip video pendek menjadi paket metadata multi-platform yang siap publikasi. Kembalikan HANYA JSON valid sesuai skema tanpa markdown tambahan. Aturan ketat: 1) youtube_shorts.title WAJIB maksimal 70 karakter, klikabel, tanpa clickbait murahan; 2) youtube_shorts.tags berisi 5-8 kata kunci relevan; 3) tiktok.caption singkat, punchy, dan natural; 4) tiktok.hashtags berisi 4-6 hashtag diawali #; 5) fb_pro.caption WAJIB ketat maksimal 700 karakter, informatif, mudah dibaca, dan HARUS diakhiri kalimat pemicu komentar (pertanyaan/ajakan diskusi).' }] }, contents: [{ role: 'user', parts: [{ text: 'Nama file: ' + $json.file_name + '\\n\\nTranskrip / Naskah:\\n' + $json.transcript_text }] }], generationConfig: { temperature: 0.4, responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', required: ['youtube_shorts', 'tiktok', 'fb_pro'], properties: { youtube_shorts: { type: 'OBJECT', required: ['title', 'description', 'tags'], properties: { title: { type: 'STRING' }, description: { type: 'STRING' }, tags: { type: 'ARRAY', items: { type: 'STRING' } } } }, tiktok: { type: 'OBJECT', required: ['caption', 'hashtags'], properties: { caption: { type: 'STRING' }, hashtags: { type: 'ARRAY', items: { type: 'STRING' } } } }, fb_pro: { type: 'OBJECT', required: ['title', 'caption'], properties: { title: { type: 'STRING' }, caption: { type: 'STRING' } } } } } } }) }}",
+        "options": {
+          "timeout": 45000
+        }
+      },
+      "id": "b1000001-0001-4000-8000-000000000012",
+      "name": "Generate Metadata (Gemini API)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        40
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 2000
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const source = $('Normalize Input Payload').item.json;\nconst rawResponse = $input.item.json;\n\nconst candidateText = rawResponse?.candidates?.[0]?.content?.parts?.[0]?.text;\nif (!candidateText || typeof candidateText !== 'string') {\n  throw new Error('Gemini API returned an empty or unexpected payload structure.');\n}\n\nconst cleanedText = candidateText\n  .replace(/^```(?:json)?\\s*/i, '')\n  .replace(/\\s*```$/i, '')\n  .trim();\n\nlet metadata;\ntry {\n  metadata = JSON.parse(cleanedText);\n} catch (err) {\n  throw new Error(`Invalid JSON returned by Gemini API: ${err.message}`);\n}\n\nconst warnings = [];\n\n// 1. Validate required fields\nconst missingFields = [];\nif (!metadata?.youtube_shorts?.title?.trim()) missingFields.push('youtube_shorts.title');\nif (!metadata?.youtube_shorts?.description?.trim()) missingFields.push('youtube_shorts.description');\nif (!Array.isArray(metadata?.youtube_shorts?.tags) || metadata.youtube_shorts.tags.length === 0) missingFields.push('youtube_shorts.tags');\nif (!metadata?.tiktok?.caption?.trim()) missingFields.push('tiktok.caption');\nif (!Array.isArray(metadata?.tiktok?.hashtags) || metadata.tiktok.hashtags.length === 0) missingFields.push('tiktok.hashtags');\nif (!metadata?.fb_pro?.title?.trim()) missingFields.push('fb_pro.title');\nif (!metadata?.fb_pro?.caption?.trim()) missingFields.push('fb_pro.caption');\n\nif (missingFields.length > 0) {\n  throw new Error(`AI metadata missing required fields: ${missingFields.join(', ')}`);\n}\n\n// Helper: word-boundary safe truncation\nfunction safeTruncate(text, maxLen) {\n  const normalized = text.trim();\n  if (normalized.length <= maxLen) return { text: normalized, truncated: false };\n  const slice = normalized.slice(0, maxLen - 3);\n  const lastSpace = slice.lastIndexOf(' ');\n  const cut = lastSpace > Math.floor(maxLen * 0.7) ? slice.slice(0, lastSpace) : slice;\n  return { text: cut.replace(/[\\s.,;:-]+$/, '') + '...', truncated: true };\n}\n\n// 2. Enforce YouTube Shorts title <= 70 chars\nconst ytTitleCheck = safeTruncate(metadata.youtube_shorts.title, 70);\nmetadata.youtube_shorts.title = ytTitleCheck.text;\nif (ytTitleCheck.truncated) {\n  warnings.push('YT_TITLE_TRUNCATED_TO_70');\n}\n\n// 3. Enforce Facebook Pro caption <= 700 chars\nconst rawFbCaption = metadata.fb_pro.caption.trim();\nconst fbCaptionCheck = safeTruncate(rawFbCaption, 700);\nmetadata.fb_pro.caption = fbCaptionCheck.text;\nif (fbCaptionCheck.truncated) {\n  warnings.push(`FB_CAPTION_TRUNCATED (${rawFbCaption.length} -> ${fbCaptionCheck.text.length} chars)`);\n}\n\n// 4. Verify Facebook Pro comment-trigger CTA presence\nconst hasEngagementCue = /\\?|komen|komentar|pendapat|menurut|tulis di bawah|bagikan pengalaman|setuju/i.test(metadata.fb_pro.caption);\nif (!hasEngagementCue) {\n  warnings.push('FB_COMMENT_CTA_WEAK_OR_MISSING');\n}\n\n// Normalize hashtags & tags\nconst ytTags = metadata.youtube_shorts.tags.map((t) => String(t).trim()).filter(Boolean);\nconst tiktokHashtags = metadata.tiktok.hashtags\n  .map((h) => String(h).trim())\n  .filter(Boolean)\n  .map((h) => (h.startsWith('#') ? h : `#${h.replace(/\\s+/g, '')}`));\n\nconst escapeHtml = (str) =>\n  String(str ?? '')\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;');\n\nconst validationStatus = warnings.length > 0 ? 'WARNING' : 'PASSED';\nconst warningText = warnings.length > 0 ? warnings.join(' | ') : 'None';\nconst createdAt = new Date().toISOString();\n\nconst ytDescPreview = safeTruncate(metadata.youtube_shorts.description, 260).text;\n\nconst telegramPreviewHtml = [\n  `<b>📋 CONTENT APPROVAL REQUEST</b>`,\n  `<b>File:</b> <code>${escapeHtml(source.file_name)}</code>`,\n  `<b>File ID:</b> <code>${escapeHtml(source.file_id)}</code>`,\n  `<b>Validation:</b> ${validationStatus === 'PASSED' ? '🟢 PASSED' : '🟡 WARNING'}`,\n  warnings.length > 0 ? `<b>Notes:</b> <i>${escapeHtml(warningText)}</i>` : null,\n  `<b>Source:</b> <a href=\"${escapeHtml(source.drive_url)}\">Open in Google Drive</a>`,\n  ``,\n  `<b>▶️ YouTube Shorts</b>`,\n  `<b>Title (${metadata.youtube_shorts.title.length}/70):</b> ${escapeHtml(metadata.youtube_shorts.title)}`,\n  `<b>Description:</b> ${escapeHtml(ytDescPreview)}`,\n  `<b>Tags:</b> <code>${escapeHtml(ytTags.join(', '))}</code>`,\n  ``,\n  `<b>🎵 TikTok</b>`,\n  `<b>Caption:</b> ${escapeHtml(metadata.tiktok.caption.trim())}`,\n  `<b>Hashtags:</b> ${escapeHtml(tiktokHashtags.join(' '))}`,\n  ``,\n  `<b>📘 Facebook Pro</b>`,\n  `<b>Title:</b> ${escapeHtml(metadata.fb_pro.title.trim())}`,\n  `<b>Caption (${metadata.fb_pro.caption.length}/700):</b>`,\n  `${escapeHtml(metadata.fb_pro.caption)}`,\n  ``,\n  `<i>Pilih tindakan di bawah untuk memperbarui status di Google Sheets:</i>`\n]\n  .filter((line) => line !== null)\n  .join('\\n');\n\nreturn {\n  json: {\n    file_id: source.file_id,\n    file_name: source.file_name,\n    mime_type: source.mime_type,\n    drive_url: source.drive_url,\n    status: 'PENDING_REVIEW',\n    validation_status: validationStatus,\n    validation_warnings: warningText,\n    yt_title: metadata.youtube_shorts.title,\n    yt_description: metadata.youtube_shorts.description.trim(),\n    yt_tags: ytTags.join(', '),\n    tiktok_caption: metadata.tiktok.caption.trim(),\n    tiktok_hashtags: tiktokHashtags.join(' '),\n    fb_title: metadata.fb_pro.title.trim(),\n    fb_caption: metadata.fb_pro.caption,\n    fb_caption_length: metadata.fb_pro.caption.length,\n    created_at: createdAt,\n    reviewed_at: '',\n    reviewed_by: '',\n    metadata_json: JSON.stringify(metadata),\n    telegram_preview_html: telegramPreviewHtml\n  }\n};"
+      },
+      "id": "b1000001-0001-4000-8000-000000000013",
+      "name": "Validate & Sanitize Metadata",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1180,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEETS_SHEET_NAME || 'Content_Log' }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "file_id": "={{ $json.file_id }}",
+            "file_name": "={{ $json.file_name }}",
+            "drive_url": "={{ $json.drive_url }}",
+            "status": "={{ $json.status }}",
+            "validation_status": "={{ $json.validation_status }}",
+            "validation_warnings": "={{ $json.validation_warnings }}",
+            "yt_title": "={{ $json.yt_title }}",
+            "yt_description": "={{ $json.yt_description }}",
+            "yt_tags": "={{ $json.yt_tags }}",
+            "tiktok_caption": "={{ $json.tiktok_caption }}",
+            "tiktok_hashtags": "={{ $json.tiktok_hashtags }}",
+            "fb_title": "={{ $json.fb_title }}",
+            "fb_caption": "={{ $json.fb_caption }}",
+            "fb_caption_length": "={{ $json.fb_caption_length }}",
+            "created_at": "={{ $json.created_at }}",
+            "reviewed_at": "={{ $json.reviewed_at }}",
+            "reviewed_by": "={{ $json.reviewed_by }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "file_id", "displayName": "file_id", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "file_name", "displayName": "file_name", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "drive_url", "displayName": "drive_url", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "status", "displayName": "status", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "validation_status", "displayName": "validation_status", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "validation_warnings", "displayName": "validation_warnings", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "yt_title", "displayName": "yt_title", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "yt_description", "displayName": "yt_description", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "yt_tags", "displayName": "yt_tags", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "tiktok_caption", "displayName": "tiktok_caption", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "tiktok_hashtags", "displayName": "tiktok_hashtags", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "fb_title", "displayName": "fb_title", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "fb_caption", "displayName": "fb_caption", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "fb_caption_length", "displayName": "fb_caption_length", "required": false, "defaultMatch": false, "display": true, "type": "number", "canBeUsedToMatch": false },
+            { "id": "created_at", "displayName": "created_at", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "reviewed_at", "displayName": "reviewed_at", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "reviewed_by", "displayName": "reviewed_by", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b1000001-0001-4000-8000-000000000014",
+      "name": "Log Pending Review to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1540,
+        40
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $('Validate & Sanitize Metadata').item.json.telegram_preview_html }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ Approve",
+                    "additionalFields": {
+                      "callback_data": "=approve:{{ $('Validate & Sanitize Metadata').item.json.file_id }}"
+                    }
+                  },
+                  {
+                    "text": "✏️ Reject / Revisi",
+                    "additionalFields": {
+                      "callback_data": "=reject:{{ $('Validate & Sanitize Metadata').item.json.file_id }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "b1000001-0001-4000-8000-000000000015",
+      "name": "Send Telegram Approval Preview",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1900,
+        40
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Google Drive Trigger": {
+      "main": [
+        [
+          {
+            "node": "Filter .mp4 or .txt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter .mp4 or .txt": {
+      "main": [
+        [
+          {
+            "node": "Lookup Existing File in Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ignore Unsupported File (No-Op)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lookup Existing File in Sheets": {
+      "main": [
+        [
+          {
+            "node": "Is Already Processed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Already Processed?": {
+      "main": [
+        [
+          {
+            "node": "Skip Duplicate (No-Op)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is Transcript (.txt)?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Transcript (.txt)?": {
+      "main": [
+        [
+          {
+            "node": "Download Transcript (.txt)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare MP4 Context Fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Transcript (.txt)": {
+      "main": [
+        [
+          {
+            "node": "Extract Text from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Text from File": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare MP4 Context Fallback": {
+      "main": [
+        [
+          {
+            "node": "Normalize Input Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Input Payload": {
+      "main": [
+        [
+          {
+            "node": "Generate Metadata (Gemini API)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Metadata (Gemini API)": {
+      "main": [
+        [
+          {
+            "node": "Validate & Sanitize Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & Sanitize Metadata": {
+      "main": [
+        [
+          {
+            "node": "Log Pending Review to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Pending Review to Sheets": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Approval Preview",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "REPLACE_WITH_ERROR_HANDLER_WORKFLOW_ID"
+  },
+  "versionId": "f1000001-0001-4000-8000-000000000001",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "dimasion-content-pipeline"
+  },
+  "pinData": {},
+  "tags": []
+}

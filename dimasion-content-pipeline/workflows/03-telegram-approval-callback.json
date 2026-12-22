@@ -1,0 +1,315 @@
+{
+  "name": "03 - Telegram Approval Callback Handler",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1. CALLBACK TRIGGER & PARSING\nListens for Telegram `callback_query` events triggered when a reviewer clicks **Approve** or **Reject / Revisi** on a preview card.\n\nParses `approve:<file_id>` or `reject:<file_id>` and guards against unrelated callbacks.",
+        "height": 340,
+        "width": 720,
+        "color": 4
+      },
+      "id": "a3000001-0001-4000-8000-000000000001",
+      "name": "Sticky Note - Callback Trigger",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -660,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. UPDATE STATUS IN GOOGLE SHEETS\nMatches the target row in `Content_Log` by `file_id` and updates `status` (`APPROVED` or `NEEDS_REVISION`), `reviewed_at`, and `reviewed_by`.",
+        "height": 340,
+        "width": 320,
+        "color": 7
+      },
+      "id": "a3000001-0001-4000-8000-000000000002",
+      "name": "Sticky Note - Update Sheets",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. TELEGRAM CONFIRMATION\n1. Answers the Telegram callback query immediately to dismiss the button loading spinner.\n2. Replies to the original preview message with a clear audit confirmation.",
+        "height": 340,
+        "width": 540,
+        "color": 2
+      },
+      "id": "a3000001-0001-4000-8000-000000000003",
+      "name": "Sticky Note - Telegram Confirmation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        460,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "id": "b3000001-0001-4000-8000-000000000001",
+      "name": "Telegram Callback Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -600,
+        40
+      ],
+      "webhookId": "c3000001-0001-4000-8000-000000000001",
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const cb = $input.item.json.callback_query;\nif (!cb || !cb.data) {\n  return { json: { is_valid: false, reason: 'Missing callback_query.data' } };\n}\n\nconst rawData = String(cb.data).trim();\nconst separatorIndex = rawData.indexOf(':');\nif (separatorIndex === -1) {\n  return { json: { is_valid: false, reason: 'Invalid callback_data format' } };\n}\n\nconst action = rawData.slice(0, separatorIndex).toLowerCase();\nconst fileId = rawData.slice(separatorIndex + 1).trim();\n\nconst actionMap = {\n  approve: {\n    status: 'APPROVED',\n    badge: '✅ APPROVED',\n    toast: 'Konten disetujui (APPROVED)',\n    summary: 'Siap dipublikasikan / dijadwalkan ke seluruh platform.'\n  },\n  reject: {\n    status: 'NEEDS_REVISION',\n    badge: '✏️ NEEDS_REVISION',\n    toast: 'Ditandai untuk revisi (NEEDS_REVISION)',\n    summary: 'Status diperbarui untuk revisi copywriting sebelum tayang.'\n  }\n};\n\nconst mapped = actionMap[action];\nif (!mapped || !fileId) {\n  return { json: { is_valid: false, reason: `Unsupported action (${action}) or empty file_id` } };\n}\n\nconst from = cb.from || {};\nconst reviewerName = from.username\n  ? `@${from.username}`\n  : [from.first_name, from.last_name].filter(Boolean).join(' ') || `user_${from.id || 'unknown'}`;\n\nconst reviewedAtUtc = new Date().toISOString();\nconst reviewedAtWib = new Intl.DateTimeFormat('id-ID', {\n  timeZone: 'Asia/Jakarta',\n  year: 'numeric',\n  month: '2-digit',\n  day: '2-digit',\n  hour: '2-digit',\n  minute: '2-digit',\n  second: '2-digit',\n  hour12: false\n}).format(new Date()) + ' WIB';\n\nconst escapeHtml = (str) =>\n  String(str ?? '')\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;');\n\nconst confirmationHtml = [\n  `<b>${mapped.badge}</b>`,\n  `<b>File ID:</b> <code>${escapeHtml(fileId)}</code>`,\n  `<b>Reviewed By:</b> ${escapeHtml(reviewerName)}`,\n  `<b>Reviewed At:</b> <code>${escapeHtml(reviewedAtWib)}</code>`,\n  ``,\n  `<i>${escapeHtml(mapped.summary)}</i>`,\n  `📊 Kolom <code>status</code> di Google Sheets telah diperbarui menjadi <b>${mapped.status}</b>.`\n].join('\\n');\n\nreturn {\n  json: {\n    is_valid: true,\n    action,\n    file_id: fileId,\n    new_status: mapped.status,\n    toast_text: mapped.toast,\n    callback_query_id: cb.id,\n    chat_id: cb.message?.chat?.id || $env.TELEGRAM_CHAT_ID,\n    message_id: cb.message?.message_id || null,\n    reviewer_name: reviewerName,\n    reviewed_at: reviewedAtUtc,\n    confirmation_html: confirmationHtml\n  }\n};"
+      },
+      "id": "b3000001-0001-4000-8000-000000000002",
+      "name": "Parse Callback Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -380,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-valid-callback",
+              "leftValue": "={{ $json.is_valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b3000001-0001-4000-8000-000000000003",
+      "name": "Is Valid Approval Action?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -160,
+        40
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b3000001-0001-4000-8000-000000000004",
+      "name": "Ignore Invalid Callback (No-Op)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEETS_SPREADSHEET_ID }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $env.GOOGLE_SHEETS_SHEET_NAME || 'Content_Log' }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "file_id": "={{ $json.file_id }}",
+            "status": "={{ $json.new_status }}",
+            "reviewed_at": "={{ $json.reviewed_at }}",
+            "reviewed_by": "={{ $json.reviewer_name }}"
+          },
+          "matchingColumns": [
+            "file_id"
+          ],
+          "schema": [
+            { "id": "file_id", "displayName": "file_id", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "status", "displayName": "status", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "reviewed_at", "displayName": "reviewed_at", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "reviewed_by", "displayName": "reviewed_by", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b3000001-0001-4000-8000-000000000005",
+      "name": "Update Status in Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        200,
+        20
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $('Parse Callback Payload').item.json.callback_query_id }}",
+        "additionalFields": {
+          "text": "={{ $('Parse Callback Payload').item.json.toast_text }}",
+          "show_alert": false
+        }
+      },
+      "id": "b3000001-0001-4000-8000-000000000006",
+      "name": "Answer Callback Query",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        520,
+        20
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Callback Payload').item.json.chat_id }}",
+        "text": "={{ $('Parse Callback Payload').item.json.confirmation_html }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "reply_to_message_id": "={{ $('Parse Callback Payload').item.json.message_id }}"
+        }
+      },
+      "id": "b3000001-0001-4000-8000-000000000007",
+      "name": "Send Confirmation to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        760,
+        20
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Callback Trigger": {
+      "main": [
+        [
+          {
+            "node": "Parse Callback Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Callback Payload": {
+      "main": [
+        [
+          {
+            "node": "Is Valid Approval Action?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Valid Approval Action?": {
+      "main": [
+        [
+          {
+            "node": "Update Status in Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ignore Invalid Callback (No-Op)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Status in Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Answer Callback Query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Callback Query": {
+      "main": [
+        [
+          {
+            "node": "Send Confirmation to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "REPLACE_WITH_ERROR_HANDLER_WORKFLOW_ID"
+  },
+  "versionId": "f3000001-0001-4000-8000-000000000001",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "dimasion-content-pipeline"
+  },
+  "pinData": {},
+  "tags": []
+}

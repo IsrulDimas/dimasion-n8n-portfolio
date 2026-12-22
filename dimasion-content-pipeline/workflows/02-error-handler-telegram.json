@@ -1,0 +1,110 @@
+{
+  "name": "02 - Error Handler & Telegram Alerting",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## CENTRALIZED ERROR HANDLER\nAttach this workflow inside **Workflow Settings -> Error Workflow** on Workflow 01 and Workflow 03.\n\nCaptures workflow name, failed node, execution ID/link, timestamp (UTC + WIB), and sanitized error message, then dispatches a structured incident alert to Telegram.",
+        "height": 340,
+        "width": 840,
+        "color": 3
+      },
+      "id": "a2000001-0001-4000-8000-000000000001",
+      "name": "Sticky Note - Error Handler",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        -120
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b2000001-0001-4000-8000-000000000001",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -220,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const payload = $input.item.json || {};\nconst workflow = payload.workflow || {};\nconst execution = payload.execution || {};\nconst errObj = execution.error || {};\n\nconst workflowName = workflow.name || 'Unknown Workflow';\nconst workflowId = workflow.id || 'N/A';\nconst failedNode = execution.lastNodeExecuted || errObj.node?.name || 'Unknown Node';\nconst executionId = execution.id || 'N/A';\nconst executionMode = execution.mode || 'unknown';\nconst executionUrl = execution.url || '';\n\nconst rawMessage = errObj.message || payload.message || 'Unhandled workflow error (no message provided).';\nconst rawDescription = errObj.description || '';\n\nconst now = new Date();\nconst timestampUtc = now.toISOString();\nconst timestampWib = new Intl.DateTimeFormat('id-ID', {\n  timeZone: 'Asia/Jakarta',\n  year: 'numeric',\n  month: '2-digit',\n  day: '2-digit',\n  hour: '2-digit',\n  minute: '2-digit',\n  second: '2-digit',\n  hour12: false\n}).format(now) + ' WIB';\n\nconst escapeHtml = (str) =>\n  String(str ?? '')\n    .replace(/&/g, '&amp;')\n    .replace(/</g, '&lt;')\n    .replace(/>/g, '&gt;');\n\nconst truncate = (str, maxLen) =>\n  str.length > maxLen ? `${str.slice(0, maxLen - 3)}...` : str;\n\nconst safeErrorMessage = truncate(String(rawMessage).trim(), 1200);\nconst safeErrorDescription = rawDescription ? truncate(String(rawDescription).trim(), 500) : '';\n\nconst lines = [\n  `<b>🚨 N8N WORKFLOW ERROR ALERT</b>`,\n  ``,\n  `<b>Workflow:</b> ${escapeHtml(workflowName)} (<code>${escapeHtml(workflowId)}</code>)`,\n  `<b>Failed Node:</b> <code>${escapeHtml(failedNode)}</code>`,\n  `<b>Execution ID:</b> <code>${escapeHtml(executionId)}</code> (mode: ${escapeHtml(executionMode)})`,\n  `<b>Timestamp (WIB):</b> <code>${escapeHtml(timestampWib)}</code>`,\n  `<b>Timestamp (UTC):</b> <code>${escapeHtml(timestampUtc)}</code>`,\n  ``,\n  `<b>Error Message:</b>`,\n  `<pre>${escapeHtml(safeErrorMessage)}</pre>`\n];\n\nif (safeErrorDescription) {\n  lines.push(`<b>Details:</b> <i>${escapeHtml(safeErrorDescription)}</i>`);\n}\n\nif (executionUrl) {\n  lines.push(``);\n  lines.push(`🔗 <a href=\"${escapeHtml(executionUrl)}\">Inspect Failed Execution in n8n</a>`);\n}\n\nreturn {\n  json: {\n    workflow_name: workflowName,\n    workflow_id: workflowId,\n    failed_node: failedNode,\n    execution_id: executionId,\n    execution_mode: executionMode,\n    execution_url: executionUrl,\n    timestamp_utc: timestampUtc,\n    timestamp_wib: timestampWib,\n    error_message: safeErrorMessage,\n    alert_html: lines.join('\\n')\n  }\n};"
+      },
+      "id": "b2000001-0001-4000-8000-000000000002",
+      "name": "Format Error Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        40,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $env.TELEGRAM_ALERT_CHAT_ID || $env.TELEGRAM_CHAT_ID }}",
+        "text": "={{ $json.alert_html }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "b2000001-0001-4000-8000-000000000003",
+      "name": "Send Error Alert to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        300,
+        40
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Error Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Alert": {
+      "main": [
+        [
+          {
+            "node": "Send Error Alert to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "f2000001-0001-4000-8000-000000000001",
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "instanceId": "dimasion-content-pipeline"
+  },
+  "pinData": {},
+  "tags": []
+}
